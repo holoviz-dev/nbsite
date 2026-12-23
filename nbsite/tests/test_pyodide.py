@@ -6,7 +6,32 @@ from types import SimpleNamespace
 
 import pytest
 
-from nbsite.pyodide import DEFAULT_PYODIDE_CONF, write_worker
+from nbsite.pyodide import DEFAULT_PYODIDE_CONF, PyodideDirective, write_worker
+
+
+def test_pyodide_directive_skips_execution_for_non_html_builder(tmp_path, monkeypatch):
+    source = tmp_path / 'page.md'
+    source.write_text('```{pyodide}\nprint("hello")\n```\n')
+    app = SimpleNamespace(builder=SimpleNamespace(format='markdown'))
+    directive = object.__new__(PyodideDirective)
+    directive.state = SimpleNamespace(
+        document=SimpleNamespace(settings=SimpleNamespace(env=SimpleNamespace(app=app)))
+    )
+    directive.state_machine = SimpleNamespace(get_source=lambda: str(source))
+    directive.options = {}
+    directive.content = ['print("hello")']
+    monkeypatch.setattr(
+        PyodideDirective,
+        '_launch_process',
+        lambda *args, **kwargs: pytest.fail('Non-HTML builders must not execute Pyodide cells'),
+    )
+
+    result = directive.run()
+
+    assert len(result) == 1
+    assert result[0].astext() == 'print("hello")'
+    assert result[0]['language'] == 'python'
+    assert result[0]['classes'] == ['pyodide']
 
 
 @pytest.mark.parametrize('lockfile', [False, True])
