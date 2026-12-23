@@ -272,6 +272,19 @@ class PyodideDirective(Directive):
         'hash': None
     })
 
+    def _code_block(self, cellid=None):
+        classes = 'pyodide'
+        if 'class' in self.options:
+            classes += f" {self.options['class']}"
+        self.options['class'] = [classes]
+        if cellid is not None:
+            self.options['id'] = cellid
+        roles.set_classes(self.options)
+        code = '\n'.join(self.content)
+        doctree_node = nodes.literal_block(code, code, **self.options)
+        doctree_node['language'] = 'python'
+        return doctree_node
+
     @classmethod
     def _execution_process(cls, pipe):
         """
@@ -356,6 +369,10 @@ class PyodideDirective(Directive):
             del cls._exec_state[source]
 
     def run(self):
+        app = self.state.document.settings.env.app
+        if app.builder.format != 'html':
+            return [self._code_block()]
+
         outdir = self.state.document.settings.env.app.outdir
         cache_path = pathlib.Path(str(outdir)) / '.pyodide'
         cache_path.mkdir(exist_ok=True)
@@ -380,15 +397,9 @@ class PyodideDirective(Directive):
         cache_file = cache_path / f'{state["hash"]}.json'
 
         # Construct code block node
-        classes = 'pyodide'
-        if 'class' in self.options:
-            classes += f" {self.options['class']}"
-        self.options['class'] = [classes]
-        self.options['id'] = cellid = f'codecell{count}-py'
-        roles.set_classes(self.options)
+        cellid = f'codecell{count}-py'
+        doctree_node = self._code_block(cellid)
         code = '\n'.join(self.content)
-        doctree_node = nodes.literal_block(code, code, **self.options)
-        doctree_node['language'] = 'python'
 
         if self.options.get('skip-embed'):
             return [doctree_node]
